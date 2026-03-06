@@ -1,0 +1,42 @@
+# robots.txt - 면허 길잡이 (kboat.shop)
+# 검색엔진 크롤러 접근 규칙 최적화
+
+# ============================================
+# 전체 크롤러 (Google, Bing, 기타)
+# ============================================
+User-agent: *
+Allow: /
+
+# ============================================
+# Google
+# ============================================
+User-agent: Googlebot
+Allow: /
+
+User-agent: Googlebot-Image
+Allow: /
+
+# ============================================
+# 네이버 서치어드바이저 (Yeti)
+# ============================================
+User-agent: Yeti
+Allow: /
+Allow: /index.html
+Allow: /feed.xml
+Allow: /sitemap.xml
+Allow: /favicon.png
+Allow: /og-image.png
+
+# ============================================
+# Bing
+# ============================================
+User-agent: Bingbot
+Allow: /
+
+# ============================================
+# 사이트맵 및 RSS (네이버 서치어드바이저)
+# ============================================
+Sitemap: https://kboat.shop/sitemap.xml
+
+# RSS 피드 (네이버 RSS 제출 시 사용)
+# https://kboat.shop/feed.xml

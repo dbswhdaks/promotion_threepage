@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>부동산통계정보시스템(R-ONE) Open API 테스트</title>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" crossorigin="anonymous"></script>
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+    <script src="https://code.highcharts.com/modules/exporting.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Malgun Gothic', sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { color: #333; border-bottom: 2px solid #0066b3; padding-bottom: 10px; }
+        .panel { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .panel h2 { margin-top: 0; color: #0066b3; font-size: 1.1rem; }
+        .form-row { display: flex; flex-wrap: wrap; gap: 15px; align-items: center; margin-bottom: 15px; }
+        .form-row label { min-width: 100px; font-weight: 600; }
+        .form-row input, .form-row select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; }
+        button { padding: 10px 20px; background: #0066b3; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+        button:hover { background: #005099; }
+        button:disabled { background: #999; cursor: not-allowed; }
+        #barChart, #pieChart { min-width: 300px; height: 400px; margin: 20px auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
+        th { background: #0066b3; color: #fff; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        .error { color: #c00; padding: 10px; background: #ffe6e6; border-radius: 4px; margin: 10px 0; }
+        .success { color: #0a0; padding: 10px; background: #e6ffe6; border-radius: 4px; margin: 10px 0; }
+        .raw-json { background: #f8f8f8; padding: 15px; border-radius: 4px; overflow-x: auto; font-family: monospace; font-size: 12px; max-height: 300px; overflow-y: auto; }
+        .loading { color: #666; }
+        .tabs { display: flex; gap: 5px; margin-bottom: 15px; }
+        .tab { padding: 8px 16px; background: #e0e0e0; border: none; border-radius: 4px; cursor: pointer; }
+        .tab.active { background: #0066b3; color: #fff; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>부동산통계정보시스템(R-ONE) Open API 테스트</h1>
+        <p>참고: <a href="https://www.reb.or.kr/r-one/portal/openapi/openApiDevPage.do" target="_blank">개발가이드</a></p>
+
+        <div class="panel">
+            <h2>API 요청 설정</h2>
+            <div class="form-row">
+                <label>인증키(KEY)</label>
+                <input type="text" id="apiKey" value="f31c8dee66944d6aac6c9ae43a3b0e63" style="width: 320px;" />
+            </div>
+            <div class="form-row">
+                <label>통계표ID</label>
+                <input type="text" id="statblId" value="A_2024_00900" placeholder="예: A_2024_00900" />
+            </div>
+            <div class="form-row">
+                <label>데이터주기</label>
+                <select id="dtacycleCd">
+                    <option value="YY">연도(YY)</option>
+                    <option value="MM">월(MM)</option>
+                    <option value="QQ">분기(QQ)</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>기준시점</label>
+                <input type="text" id="wrttimeId" value="2022" placeholder="예: 2022" />
+            </div>
+            <div class="form-row">
+                <label>출력형식</label>
+                <select id="outputType">
+                    <option value="json">JSON</option>
+                    <option value="xml">XML</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>페이지</label>
+                <input type="number" id="pIndex" value="1" min="1" style="width: 80px;" />
+            </div>
+            <div class="form-row">
+                <label>페이지당 건수</label>
+                <input type="number" id="pSize" value="100" min="1" max="1000" style="width: 80px;" />
+            </div>
+            <div class="form-row">
+                <button id="btnFetch">API 호출</button>
+            </div>
+        </div>
+
+        <div id="statusMsg"></div>
+
+        <div class="panel">
+            <h2>결과 시각화</h2>
+            <div class="tabs">
+                <button class="tab active" data-tab="chart">차트</button>
+                <button class="tab" data-tab="table">테이블</button>
+                <button class="tab" data-tab="raw">원본 JSON</button>
+            </div>
+            <div id="tab-chart" class="tab-content active">
+                <div id="barChart"></div>
+                <div id="pieChart"></div>
+            </div>
+            <div id="tab-table" class="tab-content">
+                <table>
+                    <thead id="tableHead"></thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+            <div id="tab-raw" class="tab-content">
+                <pre class="raw-json" id="rawJson"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do';
+
+        function commaWon(val) {
+            if (val == null || isNaN(val)) return val;
+            return Number(val).toLocaleString();
+        }
+
+        function showStatus(msg, isError) {
+            const el = document.getElementById('statusMsg');
+            el.className = isError ? 'panel error' : 'panel success';
+            el.textContent = msg;
+            el.style.display = 'block';
+        }
+
+        function buildUrl() {
+            const params = new URLSearchParams({
+                KEY: document.getElementById('apiKey').value.trim(),
+                STATBL_ID: document.getElementById('statblId').value.trim(),
+                DTACYCLE_CD: document.getElementById('dtacycleCd').value,
+                WRTTIME_IDTFR_ID: document.getElementById('wrttimeId').value.trim(),
+                Type: document.getElementById('outputType').value,
+                pIndex: document.getElementById('pIndex').value,
+                pSize: document.getElementById('pSize').value
+            });
+            return API_BASE + '?' + params.toString();
+        }
+
+        function getRows(jsonData) {
+            if (!jsonData) return null;
+            if (jsonData.SttsApiTblData && Array.isArray(jsonData.SttsApiTblData)) {
+                const data = jsonData.SttsApiTblData.find(d => d.row);
+                return data ? data.row : null;
+            }
+            if (jsonData.SttsApiTblData && jsonData.SttsApiTblData.row) {
+                const r = jsonData.SttsApiTblData.row;
+                return Array.isArray(r) ? r : [r];
+            }
+            return null;
+        }
+
+        function drawBarChart(jsonData) {
+            const rows = getRows(jsonData);
+            const container = document.getElementById('barChart');
+            container.innerHTML = '';
+            if (!rows || rows.length === 0) {
+                container.innerHTML = '<p class="loading">표시할 데이터가 없습니다.</p>';
+                return;
+            }
+            const row = rows[0];
+            const itemNm = row.CLS_NM || '항목';
+            const uiNm = row.UI_NM || '';
+            const dataArray = rows.map(r => [String(r.WRTTIME_IDTFR_ID || r.ITEM_NM || ''), Number(r.DTA_VAL) || 0]);
+            Highcharts.chart('barChart', {
+                chart: { type: 'column' },
+                credits: { enabled: false },
+                title: { text: '' },
+                xAxis: { type: 'category', labels: { style: { fontSize: '12px' } } },
+                yAxis: {
+                    min: 0,
+                    title: { text: uiNm },
+                    labels: { formatter: function() { return commaWon(this.value); } }
+                },
+                tooltip: { pointFormat: '{point.y}' + (uiNm ? ' ' + uiNm : '') },
+                series: [{ name: itemNm, data: dataArray }]
+            });
+        }
+
+        function drawPieChart(jsonData) {
+            const rows = getRows(jsonData);
+            const container = document.getElementById('pieChart');
+            container.innerHTML = '';
+            if (!rows || rows.length === 0) {
+                container.innerHTML = '<p class="loading">표시할 데이터가 없습니다.</p>';
+                return;
+            }
+            const dataArray = rows.map(r => [String(r.WRTTIME_IDTFR_ID || r.ITEM_NM || ''), Number(r.DTA_VAL) || 0]);
+            Highcharts.chart('pieChart', {
+                credits: { enabled: false },
+                chart: { type: 'pie', plotBackgroundColor: null, plotBorderWidth: null, plotShadow: false },
+                title: { text: '' },
+                tooltip: { pointFormat: '{point.percentage:.1f}%' },
+                plotOptions: {
+                    pie: {
+                        allowPointSelect: true,
+                        cursor: 'pointer',
+                        dataLabels: { enabled: false },
+                        showInLegend: true
+                    }
+                },
+                series: [{ colorByPoint: true, data: dataArray }]
+            });
+        }
+
+        function drawTable(jsonData) {
+            const rows = getRows(jsonData);
+            const thead = document.getElementById('tableHead');
+            const tbody = document.getElementById('tableBody');
+            thead.innerHTML = '';
+            tbody.innerHTML = '';
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5">표시할 데이터가 없습니다.</td></tr>';
+                return;
+            }
+            const keys = Object.keys(rows[0]).filter(k => !/^_/.test(k));
+            thead.innerHTML = '<tr>' + keys.map(k => '<th>' + k + '</th>').join('') + '</tr>';
+            tbody.innerHTML = rows.map(row =>
+                '<tr>' + keys.map(k => '<td>' + (row[k] ?? '') + '</td>').join('') + '</tr>'
+            ).join('');
+        }
+
+        function showRawJson(jsonData) {
+            document.getElementById('rawJson').textContent = jsonData
+                ? JSON.stringify(jsonData, null, 2)
+                : '데이터 없음';
+        }
+
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                this.classList.add('active');
+                document.getElementById('tab-' + this.dataset.tab).classList.add('active');
+            });
+        });
+
+        document.getElementById('btnFetch').addEventListener('click', function() {
+            const btn = this;
+            btn.disabled = true;
+            showStatus('API 호출 중...', false);
+            const url = buildUrl();
+            fetch(url)
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(data => {
+                    if (data.RESULT && data.RESULT.RESULT_CODE !== '00' && data.RESULT.RESULT_MSG) {
+                        throw new Error(data.RESULT.RESULT_MSG);
+                    }
+                    showStatus('API 호출 성공!', false);
+                    drawBarChart(data);
+                    drawPieChart(data);
+                    drawTable(data);
+                    showRawJson(data);
+                })
+                .catch(err => {
+                    showStatus('오류: ' + (err.message || err), true);
+                    console.error(err);
+                    document.getElementById('rawJson').textContent = 'CORS 오류 시 로컬 서버(예: npx serve)로 실행해보세요.';
+                })
+                .finally(() => { btn.disabled = false; });
+        });
+    </script>
+</body>
+</html>
